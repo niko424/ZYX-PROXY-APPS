@@ -23,12 +23,12 @@ class VpnService : VpnService() {
     private fun startTunnel(proxyUrl: String) {
         val clean = proxyUrl.removePrefix("http://").removePrefix("https://")
         val at = clean.indexOf('@')
-        if (at < 0) return
+        if (at < 0) { stopSelf(); return }
         val creds = clean.substring(0, at)
         val hostPort = clean.substring(at + 1)
         val credParts = creds.split(":", limit = 2)
         val hostParts = hostPort.split(":", limit = 2)
-        if (credParts.size < 2 || hostParts.size < 2) return
+        if (credParts.size < 2 || hostParts.size < 2) { stopSelf(); return }
         val user = credParts[0]; val pass = credParts[1]
         val host = hostParts[0]; val port = hostParts[1]
 
@@ -37,18 +37,21 @@ class VpnService : VpnService() {
             .addAddress("10.0.0.2", 32)
             .addRoute("0.0.0.0", 0)
             .addDnsServer("1.1.1.1")
+            .setBlocking(true)
         if (Build.VERSION.SDK_INT >= 29) builder.setMetered(false)
         tunInterface = builder.establish()
+        if (tunInterface == null) { stopSelf(); return }
 
         val binary = File(applicationInfo.nativeLibraryDir, "libtun2socks.so")
-        if (!binary.exists()) return
+        if (!binary.exists()) { stopSelf(); return }
+
         val cmd = listOf(
             binary.absolutePath,
             "-device", "fd://${tunInterface!!.fd}",
             "-proxy", "http://$user:$pass@$host:$port",
             "-loglevel", "info"
         )
-        tun2socksProcess = ProcessBuilder(cmd).start()
+        tun2socksProcess = ProcessBuilder(cmd).redirectErrorStream(true).start()
     }
 
     override fun onDestroy() {
